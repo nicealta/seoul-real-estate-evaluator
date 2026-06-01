@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seoul Real Estate Evaluator</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Naver Maps API V3 -->
+    <script type="text/javascript" src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=k4v0jmu2id"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="/static/styles.css?v=1.0.1">
+</head>
+<body>
+    <div class="app-container">
+        
+        <!-- Premium Top Header -->
+        <header class="app-header glass-panel">
+            <div class="header-logo">
+                <span class="logo-icon">📊</span>
+                <span class="logo-title">Seoul Real Estate <strong>Evaluator</strong></span>
+            </div>
+            <div class="header-subtitle">
+                서울 아파트·오피스텔 객관적 4대 가치 지표 종합 스캐너
+            </div>
+        </header>
+
+        <div class="main-workspace">
+            <!-- Sidebar for Controls -->
+            <aside class="sidebar glass-panel">
+                <h2>📊 가치 진단 검색기</h2>
+                <p class="section-desc">원하는 아파트나 오피스텔을 직접 골라 전세가율, 임대수익률, PIR, 평당가를 종합 평가합니다.</p>
+                
+                <!-- 부동산 유형 선택 토글 추가 -->
+                <div class="filter-group">
+                    <label>부동산 유형 (Type)</label>
+                    <div class="property-type-toggle" id="propertyTypeToggle">
+                        <button type="button" class="type-btn active" data-type="apt">🏢 아파트</button>
+                        <button type="button" class="type-btn" data-type="officetel">🏠 오피스텔</button>
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <label>시 (City)</label>
+                    <select id="evalCitySelect" class="styled-select">
+                        <option value="11">서울특별시</option>
+                    </select>
+                </div>
+                
+                <div class="filter-group">
+                    <label>구 (District)</label>
+                    <select id="evalGuSelect" class="styled-select">
+                        <option value="">-- 구 선택 --</option>
+                    </select>
+                </div>
+                
+                <div class="filter-group">
+                    <label id="lblAptSelect">아파트 단지명</label>
+                    <select id="evalAptSelect" class="styled-select" disabled>
+                        <option value="">-- 아파트를 선택해 주세요 --</option>
+                    </select>
+                </div>
+                
+                <div class="filter-group">
+                    <label>전용면적 (Pyeong)</label>
+                    <select id="evalAreaSelect" class="styled-select" disabled>
+                        <option value="">-- 면적을 선택해 주세요 --</option>
+                    </select>
+                </div>
+                
+                <button id="evaluateBtn" class="primary-btn pulse" disabled>종합 평가 실행</button>
+            </aside>
+
+            <!-- Main Display Area -->
+            <main class="content">
+                
+                <!-- 로딩 스피너 오버레이 -->
+                <div id="evalLoading" class="loading-overlay hidden">
+                    <div class="spinner"></div>
+                    <p>국토교통부 실거래 매매 및 전월세 빅데이터를 수집·가공하여 4대 가치 지표를 연산하고 있습니다...</p>
+                </div>
+                
+                <!-- 초기 안내 메세지 -->
+                <div id="evalPlaceholder" class="eval-placeholder glass-panel">
+                    <div class="placeholder-content">
+                        <div class="placeholder-icon">🏙️</div>
+                        <h2>가치 진단 대기 중</h2>
+                        <p>좌측 사이드바에서 <strong>시, 구, 아파트 단지명, 그리고 평형(전용면적)</strong>을 순서대로 선택한 뒤 <strong>'종합 평가 실행'</strong> 버튼을 누르면 부동산 4대 지표 종합 분석 보고서가 즉시 발행됩니다.</p>
+                    </div>
+                </div>
+
+                <!-- 평가 결과 화면 (숨김 상태) -->
+                <div id="evalResultContainer" class="eval-result-grid hidden">
+                    
+                    <!-- 1. 종합 등급 & 평가 스코어 패널 -->
+                    <div class="eval-card score-panel glass-panel">
+                        <div class="score-header">
+                            <h2>🏆 종합 가치 평가 결과 보고서</h2>
+                            <span class="apt-tag" id="resAptTag">아파트 명칭</span>
+                        </div>
+                        <div class="score-main">
+                            <div class="score-circle-container">
+                                <div class="score-circle" id="resScoreCircle">
+                                    <span class="score-num" id="resScoreVal">00</span>
+                                    <span class="score-total">/ 100점</span>
+                                </div>
+                            </div>
+                            <div class="grade-info">
+                                <span class="grade-label">종합 투자 가치 등급</span>
+                                <h1 class="grade-title" id="resGradeVal">최우수 가치</h1>
+                                <p class="grade-desc" id="resGradeDesc">
+                                    보고서 분석 완료.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. 네이버 지도 (단지 위치 고정) -->
+                    <div class="eval-card map-panel glass-panel">
+                        <h3 id="lblMapTitle">📍 단지 정밀 위치</h3>
+                        <div id="evalMap"></div>
+                        <div class="address-box">
+                            <span class="addr-label">도로명주소</span>
+                            <span class="addr-text" id="resAddrText">주소 로딩 중...</span>
+                        </div>
+                    </div>
+
+                    <!-- 3. 4대 가치 지표 그리드 -->
+                    <div class="eval-indicators-grid">
+                        
+                        <!-- ① 전세가율 카드 -->
+                        <div class="indicator-card glass-panel" id="cardJeonse">
+                            <div class="card-icon-header">
+                                <span class="ind-icon">🏠</span>
+                                <h4>전세가율 (실거주 가치)</h4>
+                            </div>
+                            <div class="ind-value-container">
+                                <span class="ind-value" id="indJeonseVal">00.0%</span>
+                            </div>
+                            <div class="progress-bar-container">
+                                <div class="progress-bar" id="indJeonseProgress" style="width: 0%"></div>
+                            </div>
+                            <p class="ind-desc" id="indJeonseDesc">
+                                전세 비율 데이터 로딩 중...
+                            </p>
+                        </div>
+
+                        <!-- ② 임대수익률 카드 -->
+                        <div class="indicator-card glass-panel" id="cardYield">
+                            <div class="card-icon-header">
+                                <span class="ind-icon">💸</span>
+                                <h4>자본환원율 (임대수익률)</h4>
+                            </div>
+                            <div class="ind-value-container">
+                                <span class="ind-value" id="indYieldVal">0.0%</span>
+                            </div>
+                            <div class="progress-bar-container">
+                                <div class="progress-bar" id="indYieldProgress" style="width: 0%"></div>
+                            </div>
+                            <p class="ind-desc" id="indYieldDesc">
+                                수익률 데이터 로딩 중...
+                            </p>
+                        </div>
+
+                        <!-- ③ PIR 카드 -->
+                        <div class="indicator-card glass-panel" id="cardPir">
+                            <div class="card-icon-header">
+                                <span class="ind-icon">💼</span>
+                                <h4>PIR (소득 대비 주택가격)</h4>
+                            </div>
+                            <div class="ind-value-container">
+                                <span class="ind-value" id="indPirVal">0.0 배</span>
+                            </div>
+                            <div class="status-badge" id="indPirBadge">평가중</div>
+                            <p class="ind-desc" id="indPirDesc">
+                                소득 비율 데이터 로딩 중...
+                            </p>
+                        </div>
+
+                        <!-- ④ 평당 실거래가 카드 -->
+                        <div class="indicator-card glass-panel" id="cardPyung">
+                            <div class="card-icon-header">
+                                <span class="ind-icon">📏</span>
+                                <h4>평당 및 전용㎡당 단가</h4>
+                            </div>
+                            <div class="ind-value-container">
+                                <span class="ind-value small-text" id="indPyungVal">평당 0,000만 원</span>
+                            </div>
+                            <div class="ind-sub-value" id="indSqmVal">㎡당 000만 원</div>
+                            <p class="ind-desc" id="indPyungDesc">
+                                면적당 단가 로딩 중...
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <!-- 4. 서술형 리포트 & 스마트 링크 -->
+                    <div class="eval-card report-panel glass-panel">
+                        <h3>📝 종합 가치 정밀 진단</h3>
+                        <div class="report-box" id="resReportBox">
+                            종합 진단 보고서 작성 중...
+                        </div>
+                        <div class="smart-links">
+                            <a id="btnNaverLand" href="#" target="_blank" class="secondary-btn">
+                                🟢 네이버 부동산에서 현재 실제 매물 조회하기
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- 5. 연도별 실거래가 및 거래량 추이 차트 -->
+                    <div class="eval-card chart-panel glass-panel">
+                        <h3>📈 최근 5개년 매매 가격 및 거래량 추이</h3>
+                        <div class="chart-container">
+                            <canvas id="trendChart"></canvas>
+                        </div>
+                    </div>
+
+                </div>
+
+            </main>
+        </div>
+    </div>
+    
+    <script src="/static/script.js?v=1.0.1"></script>
+</body>
+</html>
